@@ -49,6 +49,16 @@ nav button.on{color:var(--pitch);border-top-color:var(--pitch)}
 .auth input{padding:13px;border:1px solid var(--line);border-radius:8px;font-size:16px;background:#fff}
 .auth input[type=email],.auth input[type=password]{direction:ltr;text-align:right}
 .auth .btn{margin-top:4px}
+.m.done{background:#e8f3e8;border-color:var(--pitch);border-inline-start:8px solid var(--pitch)}
+.m.todo{border-inline-start:8px solid var(--gold)}
+.tag{font-size:12px;font-weight:800;border-radius:10px;padding:1px 10px}
+.tag.ok{background:var(--pitch);color:#fff}
+.tag.no{background:#fff1c2;color:#6b4e00}
+.crest{width:44px;height:44px;border-radius:50%;object-fit:contain;background:#fff;margin:0 auto 4px;display:block}
+.crest.ini{display:flex;align-items:center;justify-content:center;background:var(--pitch);color:#fff;font-weight:800;font-size:18px}
+.summary{margin:8px 12px;padding:10px 14px;background:#fff;border:1px solid var(--line);border-radius:10px;font-weight:700;font-size:14px}
+.summary i{display:block;height:6px;border-radius:3px;background:var(--line);margin-top:8px;overflow:hidden}
+.summary i b{display:block;height:100%;background:var(--pitch);transition:width .3s}
 #toast{position:fixed;top:70px;inset-inline:16px;margin:auto;max-width:420px;background:var(--pitch-d);color:#fff;padding:12px 16px;border-radius:8px;text-align:center;opacity:0;pointer-events:none;transition:opacity .2s;z-index:9}
 #toast.show{opacity:1}
 #toast.bad{background:var(--red)}
@@ -169,8 +179,24 @@ function card(m, p) {
     mid = `<div class="score fin"><span>${fin ? m.home_score : '-'}</span><span>:</span><span>${fin ? m.away_score : '-'}</span></div>`;
     foot = `<div class="pred">${p ? `توقعك <span class="pn"><span>${p.home_pred}</span><span>:</span><span>${p.away_pred}</span></span>` : 'لم تتوقع هذه المباراة'}${p && p.points != null ? `<span class="pts">+${p.points}</span>` : ''}</div>`;
   }
-  return `<div class="m"><div class="meta"><span>${esc(m.competition)}</span>${stage}<span>${when}</span></div>
-  <div class="row"><div class="team">${esc(m.home_team)}</div>${mid}<div class="team">${esc(m.away_team)}</div></div>${foot}</div>`;
+  const tag = isOpen ? (p ? '<span class="tag ok">✓ تم التوقع</span>' : '<span class="tag no">لم تتوقع بعد</span>') : '';
+  const cls = isOpen ? (p ? 'm done' : 'm todo') : 'm';
+  return `<div class="${cls}"${isOpen ? ' data-open' : ''}><div class="meta">${tag}<span>${esc(m.competition)}</span>${stage}<span>${when}</span></div>
+  <div class="row">${team(m.home_team, m.home_logo)}${mid}${team(m.away_team, m.away_logo)}</div>${foot}</div>`;
+}
+
+function team(name, logo) {
+  const crest = logo
+    ? `<img class="crest" src="${esc(logo)}" alt="" loading="lazy" onerror="this.style.display='none'">`
+    : `<div class="crest ini">${esc((name.trim()[0] || '?').toUpperCase())}</div>`;
+  return `<div class="team">${crest}<span>${esc(name)}</span></div>`;
+}
+
+function updSum() {
+  const all = document.querySelectorAll('.m[data-open]').length;
+  const done = document.querySelectorAll('.m.done[data-open]').length;
+  const s = $('#sum');
+  if (s) s.innerHTML = `توقعت ${done} من ${all} مباريات مفتوحة<i><b style="width:${all ? done * 100 / all : 0}%"></b></i>`;
 }
 
 async function loadMatches() {
@@ -185,8 +211,9 @@ async function loadMatches() {
   const open = m.data.filter(x => new Date(x.kickoff) > now);
   const closed = m.data.filter(x => new Date(x.kickoff) <= now).reverse();
   $('#main').innerHTML =
-    (open.length ? '<h2>مفتوحة للتوقع</h2>' + open.map(x => card(x, preds[x.id])).join('') : '<p class="empty">لا توجد مباريات قادمة الآن.</p>') +
+    (open.length ? '<h2>مفتوحة للتوقع</h2><div id="sum" class="summary"></div>' + open.map(x => card(x, preds[x.id])).join('') : '<p class="empty">لا توجد مباريات قادمة الآن.</p>') +
     (closed.length ? '<h2>بدأت أو انتهت</h2>' + closed.map(x => card(x, preds[x.id])).join('') : '');
+  updSum();
   $('#main').onclick = async ev => {
     const b = ev.target.closest('.save');
     if (!b) return;
@@ -199,7 +226,14 @@ async function loadMatches() {
       { onConflict: 'user_id,match_id' });
     b.disabled = false;
     if (error) toast(error.code === '42501' ? 'انتهى وقت التوقع لهذه المباراة' : 'تعذر الحفظ: ' + error.message, true);
-    else { toast('تم حفظ توقعك'); b.textContent = 'تعديل التوقع'; }
+    else {
+      toast('تم حفظ توقعك');
+      b.textContent = 'تعديل التوقع';
+      c.classList.remove('todo'); c.classList.add('done');
+      const t = c.querySelector('.tag');
+      if (t) { t.className = 'tag ok'; t.textContent = '✓ تم التوقع'; }
+      updSum();
+    }
   };
 }
 
